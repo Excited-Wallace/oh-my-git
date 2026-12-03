@@ -130,16 +130,16 @@ small {
 }
 
 .level-item:hover {
-  background: hsl(240 3.7% 12%);
+  background: var(--muted);
   transform: translateX(2px);
 }
 
 .level-item.locked {
-  opacity: 0.56;
+  opacity: 0.68;
 }
 
 .level-item.locked:hover {
-  background: hsl(240 3.7% 8%);
+  background: var(--muted);
 }
 
 .level-item.active {
@@ -1538,14 +1538,51 @@ button.hero-auth-button {
 [data-theme='light'] {
   color-scheme: light;
   --background: hsl(0 0% 100%);
-  --foreground: hsl(240 10% 3.9%);
-  --muted: hsl(240 4.8% 95.9%);
-  --muted-foreground: hsl(240 3.8% 46.1%);
-  --border: hsl(240 5.9% 90%);
-  --line: hsl(240 5.9% 88%);
-  --accent: hsl(240 5.9% 10%);
+  --foreground: hsl(240 10% 8%);
+  --muted: hsl(240 5% 94%);
+  --muted-foreground: hsl(240 6% 32%);
+  --border: hsl(240 6% 84%);
+  --line: hsl(240 6% 80%);
+  --accent: hsl(240 6% 12%);
   --accent-foreground: hsl(0 0% 98%);
+  --success: hsl(142 72% 30%);
   background: var(--background);
+  color: var(--foreground);
+}
+
+[data-theme='light'] .level-item.active small,
+[data-theme='light'] .level-item.active .level-difficulty {
+  color: hsl(0 0% 84%);
+}
+
+[data-theme='light'] .level-item.active .level-number {
+  background: hsl(0 0% 100% / 0.16);
+  color: hsl(0 0% 98%);
+}
+
+[data-theme='light'] .level-item.locked {
+  opacity: 0.78;
+}
+
+[data-theme='light'] .level-number-status.done,
+[data-theme='light'] .level-status-done,
+[data-theme='light'] .cli-badge.active,
+[data-theme='light'] .win-badge {
+  color: hsl(142 72% 28%);
+}
+
+[data-theme='light'] .level-number-status.seen,
+[data-theme='light'] .level-status-seen {
+  color: hsl(36 92% 34%);
+}
+
+[data-theme='light'] .level-number-status.locked {
+  color: hsl(240 6% 38%);
+}
+
+[data-theme='light'] .locked-stage-overlay,
+[data-theme='light'] .terminal-lock {
+  background: hsl(0 0% 100% / 0.86);
   color: var(--foreground);
 }
 
