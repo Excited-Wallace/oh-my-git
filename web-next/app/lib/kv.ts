@@ -28,7 +28,8 @@ export function newId(prefix: string) {
 
 export async function kv() {
   const context = await getCloudflareContext({ async: true });
-  const namespace = context.env.KV as KVNamespace | undefined;
+  const env = context.env as CloudflareEnv & { kv_git?: KVNamespace };
+  const namespace = (env.KV ?? env.kv_git) as KVNamespace | undefined;
   if (!namespace) throw new Error('Missing Cloudflare KV binding');
   return namespace;
 }

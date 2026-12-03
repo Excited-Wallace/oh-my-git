@@ -7,6 +7,7 @@ import { DarkVeil } from '../components/DarkVeil';
 import { LazyFileEditorModal } from '../components/FileEditorModal.lazy';
 import { XTermPanel } from '../components/XTermPanel';
 import { BrowserGit, CommitSummary, FileStatus, RefSummary } from '../git/browserGit';
+import { buildLocalAiHint } from '../game/aiCoach';
 import { getChapterRecap } from '../game/chapterRecaps';
 import { getLevelHintPack } from '../game/levelHints';
 import { createActiveTimerState, advanceActiveTimer, activeElapsedSeconds, isActiveGameplayTime } from '../game/activeTimer';
@@ -358,7 +359,7 @@ export function GameApp() {
     if (!cloudEnabled) {
       setLeaderboard([]);
       setMyRank(null);
-      setLeaderboardError('匿名测试不提交排行榜。');
+      setLeaderboardError('当前为免登录本地模式，排行榜仅在登录后展示。');
       setLeaderboardLoading(false);
       return;
     }
@@ -383,7 +384,7 @@ export function GameApp() {
     if (!cloudEnabled) {
       setSeasonLeaderboard([]);
       setSeasonRank(null);
-      setSeasonError('匿名测试不提交赛季总榜。');
+      setSeasonError('当前为免登录本地模式，赛季总榜仅在登录后展示。');
       setSeasonLoading(false);
       return;
     }
@@ -590,7 +591,7 @@ export function GameApp() {
       localStorage.setItem(LOCAL_ANONYMOUS_NAME_STORAGE_KEY, nextName);
       setAccount(nextName);
       setProfileName(nextName);
-      setSyncStatus('本地匿名测试');
+      setSyncStatus('本地模式');
     } else {
       await saveCloud({ currentLevelId: level.id });
     }
@@ -648,14 +649,17 @@ export function GameApp() {
   }, [levelUnlocked, playSound, refresh]);
 
   const requestAiHint = useCallback(async () => {
-    if (!cloudEnabled) {
-      setAiHintStatus('error');
-      setAiHintError('匿名测试不调用云端 AI 教练。');
-      return;
-    }
     if (!levelUnlocked) {
       setAiHintStatus('error');
       setAiHintError('该关卡尚未解锁，AI 教练暂不提供建议。');
+      return;
+    }
+    const completedConditions = level.win.filter((_condition, index) => Boolean(conditionStates[index])).map(conditionLabel);
+    if (!cloudEnabled) {
+      const localHint = buildLocalAiHint(level, completedConditions);
+      setAiHint(localHint.hint);
+      setAiHintStatus('success');
+      setAiHintError('');
       return;
     }
     setAiHintStatus('loading');
@@ -667,7 +671,7 @@ export function GameApp() {
         body: JSON.stringify({
           levelId: level.id,
           message,
-          completedConditions: level.win.filter((_condition, index) => Boolean(conditionStates[index])).map(conditionLabel)
+          completedConditions
         })
       });
       const data = await response.json().catch(() => ({}));
@@ -686,15 +690,19 @@ export function GameApp() {
     setSoundEnabled(localStorage.getItem('omg-web-sound') !== 'off');
     setTerminalHeight(Number(localStorage.getItem('omg-web-terminal-height') ?? 320));
 
-    const anonymousEnabled = isLocalAnonymousAllowed() && localStorage.getItem(LOCAL_ANONYMOUS_STORAGE_KEY) === 'on';
-    if (anonymousEnabled) {
+    const enableLocalMode = () => {
       const anonymousName = localStorage.getItem(LOCAL_ANONYMOUS_NAME_STORAGE_KEY) || LOCAL_ANONYMOUS_NAME;
       setLocalAnonymous(true);
       setCloudUser(null);
       setAccount(anonymousName);
       setProfileName(anonymousName);
       setLeaderboardAnonymous(true);
-      setSyncStatus('本地匿名测试');
+      setSyncStatus('本地模式');
+    };
+
+    const anonymousEnabled = isLocalAnonymousAllowed() && localStorage.getItem(LOCAL_ANONYMOUS_STORAGE_KEY) === 'on';
+    if (anonymousEnabled) {
+      enableLocalMode();
       setAuthChecked(true);
     } else {
       setLocalAnonymous(false);
@@ -708,19 +716,11 @@ export function GameApp() {
             setLeaderboardAnonymous(Boolean(data.user.leaderboard_anonymous));
             setSyncStatus('云端已登录');
           } else {
-            setCloudUser(null);
-            setAccount('');
-            setProfileName('');
-            setLeaderboardAnonymous(false);
-            setSyncStatus('等待登录');
+            enableLocalMode();
           }
         })
         .catch(() => {
-          setCloudUser(null);
-          setAccount('');
-          setProfileName('');
-          setLeaderboardAnonymous(false);
-          setSyncStatus('登录状态检查失败');
+          enableLocalMode();
         })
         .finally(() => setAuthChecked(true));
     }
@@ -771,7 +771,7 @@ export function GameApp() {
           setSyncStatus('云端同步失败，已加载浏览器缓存');
         }
       } else {
-        setSyncStatus('本地匿名测试');
+        setSyncStatus('本地模式');
       }
       nextIndex = Math.min(nextIndex, highestUnlockedIndex(nextSolved));
       localStorage.setItem(`${storageKey}:solved`, JSON.stringify(nextSolved));
@@ -891,21 +891,11 @@ export function GameApp() {
 
   if (!authChecked) return null;
 
-  if (!cloudUser && !localAnonymous) {
-    if (typeof window !== 'undefined') window.location.href = '/login';
-    return (
-      <main className="login-screen" data-theme={theme}>
-        <div className="darkveil-layer"><DarkVeil hueShift={0} noiseIntensity={0} scanlineIntensity={0} speed={0.5} scanlineFrequency={0} warpAmount={0} resolutionScale={1} /></div>
-        <section className="auth-required-panel"><div className="sync-spinner" /><h1>需要登录</h1><p>正在跳转到登录页...</p><a className="hero-secondary-button primary" href="/login">立即登录</a></section>
-      </main>
-    );
-  }
-
   if (!ready) {
     return (
       <main className="login-screen" data-theme={theme}>
         <div className="darkveil-layer"><DarkVeil hueShift={0} noiseIntensity={0} scanlineIntensity={0} speed={0.5} scanlineFrequency={0} warpAmount={0} resolutionScale={1} /></div>
-        <section className="auth-required-panel"><div className="sync-spinner" /><h1>正在同步存档</h1><p>{syncStatus}</p></section>
+        <section className="auth-required-panel"><div className="sync-spinner" /><h1>正在加载关卡</h1><p>{syncStatus}</p></section>
       </main>
     );
   }
@@ -999,7 +989,7 @@ export function GameApp() {
       {previewFile && <Suspense fallback={<div className="modal-backdrop"><section className="modal">加载编辑器...</section></div>}><LazyFileEditorModal file={previewFile} content={previewContent} theme={theme} onChange={setPreviewContent} onClose={() => setPreviewFile(null)} onSave={async () => { if (!levelUnlocked) { setMessage('该关卡尚未解锁：文件编辑已锁定。'); setPreviewFile(null); return; } setPureCli(false); await git.writeFile(previewFile, previewContent); playTone('success'); await refresh(); setMessage(`已保存 ${previewFile}`); }} /></Suspense>}
       {won && levelIndex < levels.length - 1 && <div className="advance-toast"><strong>关卡完成</strong><span>连续按两次 Enter 或两次 Space 进入下一关</span></div>}
       {completionOpen && completionSummary && <div className="modal-backdrop"><section className="modal completion-modal" tabIndex={-1}><header><div><p className="eyebrow">Level Complete</p><h2>{completionSummary.title}</h2></div><button type="button" onClick={() => setCompletionOpen(false)}>关闭</button></header><div className="completion-score"><strong>{completionSummary.score}</strong><span>评分</span></div><dl className="completion-stats"><div><dt>用时</dt><dd>{formatSeconds(completionSummary.timeSeconds)}</dd></div><div><dt>模式</dt><dd>{completionSummary.pureCli ? '纯 CLI' : '辅助操作'}</dd></div><div><dt>本关排名</dt><dd>{myRank ? `#${myRank}` : '统计中'}</dd></div><div><dt>赛季排名</dt><dd>{seasonRank ? `#${seasonRank}` : '统计中'}</dd></div></dl>{achievements.length > 0 && <div className="completion-achievements"><h3>新成就</h3>{achievements.map((item) => <span key={item.id}>{item.achievement?.icon ?? '🏆'} {item.achievement?.title ?? item.id}</span>)}</div>}<p className="completion-shortcut">按 Enter 进入下一关；Space 可保持双击确认。</p><div className="completion-actions"><button onClick={() => { setCompletionOpen(false); void loadLevel(levelIndex); }}>重玩本关</button>{levelIndex < levels.length - 1 && isLevelUnlocked(levelIndex + 1, solvedLevels) && <button className="primary" onClick={advanceToNextLevel}>下一关</button>}</div></section></div>}
-      {accountModalOpen && <div className="modal-backdrop" onClick={() => setAccountModalOpen(false)}><section className="modal account-center-modal" onClick={(event) => event.stopPropagation()}><aside className="account-center-nav"><div className="profile-hero compact"><div className="avatar large-avatar">{avatarText(account)}</div><div><strong title={account}>{account}</strong><span>{syncStatus}</span></div></div><button className={accountModalTab === 'profile' ? 'active' : ''} onClick={() => setAccountModalTab('profile')}>档案</button><button className={accountModalTab === 'achievements' ? 'active' : ''} onClick={() => { setAccountModalTab('achievements'); void loadAchievements(); }}>勋章</button><button className={accountModalTab === 'settings' ? 'active' : ''} onClick={() => setAccountModalTab('settings')}>设置</button><button className={accountModalTab === 'account' ? 'active' : ''} onClick={() => setAccountModalTab('account')}>账户</button></aside><div className="account-center-content"><header><div><p className="eyebrow">Account Center</p><h2>{accountModalTab === 'profile' ? '玩家档案' : accountModalTab === 'achievements' ? '勋章墙' : accountModalTab === 'settings' ? '偏好设置' : '账户操作'}</h2></div><button type="button" onClick={() => setAccountModalOpen(false)}>关闭</button></header>{accountModalTab === 'profile' && <><dl className="profile-stats"><div><dt>已完成</dt><dd>{solvedLevels.length}/{levels.length}</dd></div><div><dt>赛季总分</dt><dd>{totalScore}</dd></div><div><dt>纯 CLI</dt><dd>{pureCliCount}</dd></div><div><dt>赛季排名</dt><dd>{seasonRank ? `#${seasonRank}` : '暂无'}</dd></div></dl><section className="profile-section"><div className="hint-header"><h3>已完成关卡</h3><span className="rank-chip">{solvedLevels.length}</span></div>{solvedLevels.length === 0 ? <p className="muted">还没有完成关卡。</p> : <div className="profile-level-grid">{levels.filter((item) => solvedLevels.includes(item.id)).map((item) => <span key={item.id}>{item.title}</span>)}</div>}</section></>}{accountModalTab === 'achievements' && <><dl className="profile-stats"><div><dt>已获得</dt><dd>{unlockedAchievementCount}/{achievementCatalog.length}</dd></div><div><dt>进行中</dt><dd>{achievementCatalog.filter((item) => !item.unlocked_at && (item.progress?.current ?? 0) > 0).length}</dd></div><div><dt>下一枚</dt><dd>{nextAchievement ? nextAchievement.title : '已全收集'}</dd></div><div><dt>完成率</dt><dd>{achievementCatalog.length ? Math.round((unlockedAchievementCount / achievementCatalog.length) * 100) : 0}%</dd></div></dl><section className="profile-section"><div className="hint-header"><h3>勋章墙</h3><span className="rank-chip">{unlockedAchievementCount}/{achievementCatalog.length}</span></div>{achievementCatalog.length === 0 ? <p className="muted">正在同步勋章数据...</p> : <div className="medal-grid">{achievementCatalog.map((item) => { const unlocked = Boolean(item.unlocked_at); return <article className={`medal-card ${unlocked ? 'unlocked' : 'locked'}`} key={item.id}><div className="medal-icon" aria-hidden="true">{item.icon}</div><div className="medal-body"><div className="medal-title-row"><strong>{item.title}</strong><span>{achievementCategoryLabel(item.category)}</span></div><p>{item.description}</p><div className="medal-progress" aria-label={`${item.title} 进度 ${achievementProgressLabel(item)}`}><i style={{ width: `${achievementProgressPercent(item)}%` }} /></div><small>{unlocked ? `已获得 · ${new Date(item.unlocked_at as string).toLocaleDateString()}` : `进度 ${achievementProgressLabel(item)}`}</small></div></article>; })}</div>}</section></>}{accountModalTab === 'settings' && <form className="settings-form" onSubmit={(event) => { event.preventDefault(); void savePreferenceSettings(); }}><label><span>显示名</span><input value={profileName} maxLength={32} onChange={(event) => setProfileName(event.target.value)} placeholder="输入显示名" /></label><label className="inline-setting"><input type="checkbox" checked={leaderboardAnonymous} onChange={(event) => setLeaderboardAnonymous(event.target.checked)} /><span>排行榜匿名展示（显示为“匿名玩家”，隐藏头像）</span></label><button type="button" onClick={() => void saveProfileSettings()} disabled={profileSaving}>{profileSaving ? '保存中...' : '保存资料'}</button><label><span>风格</span><select value={theme} onChange={(event) => setTheme(event.target.value as 'dark' | 'light')}><option value="dark">黑色</option><option value="light">白色</option></select></label><label className="inline-setting"><input type="checkbox" checked={soundEnabled} onChange={(event) => setSoundEnabled(event.target.checked)} /><span>启用页面音效</span></label><button type="submit">保存设置</button></form>}{accountModalTab === 'account' && <section className="profile-section"><div className="hint-header"><h3>同步与退出</h3></div><p className="muted">{localAnonymous ? '当前使用本地匿名测试，不需要 OAuth 登录；进度只保存在本机浏览器。' : '当前已连接云端账号，可手动同步或退出登录。排行榜可在“设置”中选择匿名展示。'}</p><div className="profile-actions">{!localAnonymous && <button onClick={() => void saveCloud({ currentLevelId: level.id })}>立即同步</button>}<button className="danger" onClick={() => void logoutCloud()}>{localAnonymous ? '退出匿名测试' : '退出登录'}</button></div></section>}</div></section></div>}
+      {accountModalOpen && <div className="modal-backdrop" onClick={() => setAccountModalOpen(false)}><section className="modal account-center-modal" onClick={(event) => event.stopPropagation()}><aside className="account-center-nav"><div className="profile-hero compact"><div className="avatar large-avatar">{avatarText(account)}</div><div><strong title={account}>{account}</strong><span>{syncStatus}</span></div></div><button className={accountModalTab === 'profile' ? 'active' : ''} onClick={() => setAccountModalTab('profile')}>档案</button><button className={accountModalTab === 'achievements' ? 'active' : ''} onClick={() => { setAccountModalTab('achievements'); void loadAchievements(); }}>勋章</button><button className={accountModalTab === 'settings' ? 'active' : ''} onClick={() => setAccountModalTab('settings')}>设置</button><button className={accountModalTab === 'account' ? 'active' : ''} onClick={() => setAccountModalTab('account')}>账户</button></aside><div className="account-center-content"><header><div><p className="eyebrow">Account Center</p><h2>{accountModalTab === 'profile' ? '玩家档案' : accountModalTab === 'achievements' ? '勋章墙' : accountModalTab === 'settings' ? '偏好设置' : '账户操作'}</h2></div><button type="button" onClick={() => setAccountModalOpen(false)}>关闭</button></header>{accountModalTab === 'profile' && <><dl className="profile-stats"><div><dt>已完成</dt><dd>{solvedLevels.length}/{levels.length}</dd></div><div><dt>赛季总分</dt><dd>{totalScore}</dd></div><div><dt>纯 CLI</dt><dd>{pureCliCount}</dd></div><div><dt>赛季排名</dt><dd>{seasonRank ? `#${seasonRank}` : '暂无'}</dd></div></dl><section className="profile-section"><div className="hint-header"><h3>已完成关卡</h3><span className="rank-chip">{solvedLevels.length}</span></div>{solvedLevels.length === 0 ? <p className="muted">还没有完成关卡。</p> : <div className="profile-level-grid">{levels.filter((item) => solvedLevels.includes(item.id)).map((item) => <span key={item.id}>{item.title}</span>)}</div>}</section></>}{accountModalTab === 'achievements' && <><dl className="profile-stats"><div><dt>已获得</dt><dd>{unlockedAchievementCount}/{achievementCatalog.length}</dd></div><div><dt>进行中</dt><dd>{achievementCatalog.filter((item) => !item.unlocked_at && (item.progress?.current ?? 0) > 0).length}</dd></div><div><dt>下一枚</dt><dd>{nextAchievement ? nextAchievement.title : '已全收集'}</dd></div><div><dt>完成率</dt><dd>{achievementCatalog.length ? Math.round((unlockedAchievementCount / achievementCatalog.length) * 100) : 0}%</dd></div></dl><section className="profile-section"><div className="hint-header"><h3>勋章墙</h3><span className="rank-chip">{unlockedAchievementCount}/{achievementCatalog.length}</span></div>{achievementCatalog.length === 0 ? <p className="muted">{cloudEnabled ? '正在同步勋章数据...' : '免登录本地模式下暂不启用云端勋章同步。'}</p> : <div className="medal-grid">{achievementCatalog.map((item) => { const unlocked = Boolean(item.unlocked_at); return <article className={`medal-card ${unlocked ? 'unlocked' : 'locked'}`} key={item.id}><div className="medal-icon" aria-hidden="true">{item.icon}</div><div className="medal-body"><div className="medal-title-row"><strong>{item.title}</strong><span>{achievementCategoryLabel(item.category)}</span></div><p>{item.description}</p><div className="medal-progress" aria-label={`${item.title} 进度 ${achievementProgressLabel(item)}`}><i style={{ width: `${achievementProgressPercent(item)}%` }} /></div><small>{unlocked ? `已获得 · ${new Date(item.unlocked_at as string).toLocaleDateString()}` : `进度 ${achievementProgressLabel(item)}`}</small></div></article>; })}</div>}</section></>}{accountModalTab === 'settings' && <form className="settings-form" onSubmit={(event) => { event.preventDefault(); void savePreferenceSettings(); }}><label><span>显示名</span><input value={profileName} maxLength={32} onChange={(event) => setProfileName(event.target.value)} placeholder="输入显示名" /></label><label className="inline-setting"><input type="checkbox" checked={leaderboardAnonymous} onChange={(event) => setLeaderboardAnonymous(event.target.checked)} /><span>排行榜匿名展示（显示为“匿名玩家”，隐藏头像）</span></label><button type="button" onClick={() => void saveProfileSettings()} disabled={profileSaving}>{profileSaving ? '保存中...' : '保存资料'}</button><label><span>风格</span><select value={theme} onChange={(event) => setTheme(event.target.value as 'dark' | 'light')}><option value="dark">黑色</option><option value="light">白色</option></select></label><label className="inline-setting"><input type="checkbox" checked={soundEnabled} onChange={(event) => setSoundEnabled(event.target.checked)} /><span>启用页面音效</span></label><button type="submit">保存设置</button></form>}{accountModalTab === 'account' && <section className="profile-section"><div className="hint-header"><h3>同步与退出</h3></div><p className="muted">{localAnonymous ? '当前为免登录本地模式，所有关卡与终端均可直接使用，进度保存在当前浏览器。' : '当前已连接云端账号，可手动同步或退出登录。排行榜可在“设置”中选择匿名展示。'}</p><div className="profile-actions">{!localAnonymous && <button onClick={() => void saveCloud({ currentLevelId: level.id })}>立即同步</button>}{localAnonymous ? <a className="hero-secondary-button" href="/login">前往登录页</a> : <button className="danger" onClick={() => void logoutCloud()}>退出登录</button>}</div></section>}</div></section></div>}
       {achievements.length > 0 && <div className="achievement-stack">{achievements.map((item) => <section className="achievement-toast" key={`${item.id}-${item.unlocked_at}`}><span>{item.achievement?.icon ?? '🏆'}</span><div><strong>{item.achievement?.title ?? '解锁成就'}</strong><small>{item.achievement?.description ?? item.id}</small></div><button onClick={() => setAchievements((values) => values.filter((value) => value.id !== item.id))}>×</button></section>)}</div>}
     </main>
   );

@@ -8,6 +8,7 @@ declare global {
 
   interface CloudflareEnv {
     KV: KVNamespace;
+    kv_git?: KVNamespace;
   }
 }
 
