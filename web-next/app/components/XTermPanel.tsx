@@ -78,6 +78,7 @@ export function XTermPanel({ git, branch, injectedCommand, username, onAfterComm
       if (disposed || !containerRef.current) return;
       try {
         fit.fit();
+        term.scrollToBottom();
       } catch {
         // xterm can briefly report missing dimensions while React/Next remounts the panel.
       }
@@ -238,11 +239,13 @@ export function XTermPanel({ git, branch, injectedCommand, username, onAfterComm
 
     const resizeObserver = new ResizeObserver(safeFit);
     resizeObserver.observe(containerRef.current);
+    window.addEventListener('resize', safeFit);
 
     return () => {
       disposed = true;
       disposable.dispose();
       resizeObserver.disconnect();
+      window.removeEventListener('resize', safeFit);
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
