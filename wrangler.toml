@@ -17,5 +17,5 @@ directory = "web-next/.open-next/assets"
 binding = "ASSETS"
 
 [[kv_namespaces]]
-binding = "KV"
-id = "7f89e97b4e0e40d68f95d210c2d39b1f"
+binding = "kv_git"
+id = "fcece38f94c141dc88c5b621f0a03bf6"
