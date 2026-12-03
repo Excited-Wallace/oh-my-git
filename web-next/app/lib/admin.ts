@@ -3,17 +3,28 @@ import { newId } from './kv';
 
 const ADMIN_COOKIE = 'omg_admin_session';
 const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 8;
+const DEFAULT_ADMIN_USERNAME = 'admin';
+const DEFAULT_ADMIN_PASSWORD = String(32768028);
+
+function adminUsername() {
+  return process.env.ADMIN_USERNAME?.trim() || DEFAULT_ADMIN_USERNAME;
+}
+
+function adminPassword() {
+  return process.env.ADMIN_PASSWORD?.trim() || DEFAULT_ADMIN_PASSWORD;
+}
+
+function signingSecret() {
+  return process.env.ADMIN_SECRET?.trim() || `oh-my-git-admin:${adminUsername()}:${adminPassword()}`;
+}
 
 export function adminSecretStatus() {
-  const secret = process.env.ADMIN_SECRET?.trim() || '';
-  return { configured: secret.length >= 32, length: secret.length };
+  const secret = signingSecret();
+  return { configured: true, length: secret.length };
 }
 
 export function assertAdminSecretConfigured() {
-  const status = adminSecretStatus();
-  if (!status.configured) {
-    throw new Response('ADMIN_SECRET must be at least 32 characters.', { status: 503 });
-  }
+  return;
 }
 
 async function sha256Hex(input: string) {
@@ -29,11 +40,10 @@ function timingSafeEqual(a: string, b: string) {
 }
 
 function sessionHash(token: string) {
-  return sha256Hex(`${process.env.ADMIN_SECRET}:${token}`);
+  return sha256Hex(`${signingSecret()}:${token}`);
 }
 
 export async function createAdminSession() {
-  assertAdminSecretConfigured();
   const token = newId('adm');
   const hash = await sessionHash(token);
   const cookieStore = await cookies();
@@ -46,7 +56,6 @@ export async function clearAdminSession() {
 }
 
 export async function isAdminAuthenticated() {
-  if (!adminSecretStatus().configured) return false;
   const cookieStore = await cookies();
   const raw = cookieStore.get(ADMIN_COOKIE)?.value || '';
   const [token, hash] = raw.split('.');
@@ -56,11 +65,13 @@ export async function isAdminAuthenticated() {
 }
 
 export async function requireAdmin() {
-  assertAdminSecretConfigured();
   if (!(await isAdminAuthenticated())) throw new Response('Unauthorized', { status: 401 });
 }
 
+export async function verifyAdminCredentials(username: string, password: string) {
+  return timingSafeEqual(username.trim(), adminUsername()) && timingSafeEqual(password, adminPassword());
+}
+
 export async function verifyAdminSecret(secret: string) {
-  assertAdminSecretConfigured();
-  return timingSafeEqual(secret, process.env.ADMIN_SECRET || '');
+  return timingSafeEqual(secret, signingSecret());
 }

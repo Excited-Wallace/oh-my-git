@@ -72,7 +72,8 @@ function pretty(value: unknown) {
 }
 
 export function AdminPanel({ secretConfigured }: { secretConfigured: boolean }) {
-  const [secret, setSecret] = useState('');
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('');
   const [authed, setAuthed] = useState(false);
   const [active, setActive] = useState('overview');
   const [error, setError] = useState('');
@@ -87,7 +88,7 @@ export function AdminPanel({ secretConfigured }: { secretConfigured: boolean }) 
 
   const collection = useMemo(() => (['progress', 'saves', 'achievements', 'sessions', 'season-leaderboard'].includes(active) ? active as Collection : active === 'users' ? 'users' : null), [active]);
 
-  async function loadAdminData(targetCollection = collection) {
+  async function loadAdminData(targetCollection = collection): Promise<boolean> {
     setNotice('');
     const [configResponse, summaryResponse, usersResponse] = await Promise.all([
       fetch('/api/admin/config'),
@@ -96,12 +97,13 @@ export function AdminPanel({ secretConfigured }: { secretConfigured: boolean }) 
     ]);
     if (configResponse.status === 401 || summaryResponse.status === 401 || usersResponse.status === 401) {
       setAuthed(false);
-      return;
+      return false;
     }
     if (configResponse.ok) setConfig(await configResponse.json());
     if (summaryResponse.ok) setSummary(await summaryResponse.json());
     if (usersResponse.ok) setUsers((await usersResponse.json()).users ?? []);
     if (targetCollection) await loadCollection(targetCollection);
+    return configResponse.ok || summaryResponse.ok || usersResponse.ok;
   }
 
   async function loadCollection(target: Collection = collection || 'users') {
@@ -115,7 +117,7 @@ export function AdminPanel({ secretConfigured }: { secretConfigured: boolean }) 
 
   useEffect(() => {
     if (!secretConfigured) return;
-    void loadAdminData().then(() => setAuthed(Boolean(summary || config))).catch(() => undefined);
+    void loadAdminData().then((ok) => setAuthed(ok)).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secretConfigured]);
 
@@ -125,16 +127,21 @@ export function AdminPanel({ secretConfigured }: { secretConfigured: boolean }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, authed]);
 
-  async function login() {
+  async function login(event?: React.FormEvent) {
+    event?.preventDefault();
     setError('');
-    const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret }) });
+    const response = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       setError(data?.error || '管理员登录失败。');
       return;
     }
     setAuthed(true);
-    setSecret('');
+    setPassword('');
     await loadAdminData();
   }
 
@@ -200,20 +207,17 @@ export function AdminPanel({ secretConfigured }: { secretConfigured: boolean }) 
     setNotice('OAuth 配置已保存');
   }
 
-  if (!secretConfigured) {
-    return <section className="admin-login-card"><h1>管理后台未启用</h1><p>请配置至少 32 位的 <code>ADMIN_SECRET</code> 环境变量，否则管理后台不会加载。</p></section>;
-  }
-
   if (!authed) {
     return (
-      <section className="admin-login-card">
+      <form className="admin-login-card" onSubmit={(event) => void login(event)}>
         <p className="eyebrow">Admin Gate</p>
         <h1>管理员登录</h1>
-        <p>请输入环境变量 <code>ADMIN_SECRET</code> 配置的 Secret。长度必须至少 32 位。</p>
-        <label><span>Admin Secret</span><input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} placeholder="至少 32 位" /></label>
+        <p>请输入管理员账号和密码进入后台，管理用户、进度、存档与配置。</p>
+        <label><span>管理员账号</span><input type="text" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="admin" autoComplete="username" /></label>
+        <label><span>管理员密码</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="请输入密码" autoComplete="current-password" /></label>
         {error && <div className="auth-error">{error}</div>}
-        <button className="hero-secondary-button primary" onClick={() => void login()}>进入管理后台</button>
-      </section>
+        <button type="submit" className="hero-secondary-button primary">进入管理后台</button>
+      </form>
     );
   }
 

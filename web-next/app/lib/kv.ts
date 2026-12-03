@@ -5,6 +5,8 @@ export type StoredUser = {
   id: string;
   provider: string;
   provider_user_id: string;
+  username?: string | null;
+  password_hash?: string | null;
   name: string;
   email?: string | null;
   avatar_url?: string | null;
@@ -53,12 +55,97 @@ export async function currentUser() {
 }
 
 export function publicUser(user: StoredUser) {
-  return user;
+  const { password_hash: _passwordHash, ...safe } = user;
+  return safe;
 }
 
 export async function requireUser() {
   const user = await currentUser();
   if (!user) throw new Response('Unauthorized', { status: 401 });
+  return user;
+}
+
+function bytesToHex(bytes: Uint8Array) {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex: string) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function timingSafeEqualHex(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function derivePbkdf2Hex(password: string, salt: Uint8Array) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt as BufferSource, iterations: 100_000, hash: 'SHA-256' }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+
+export async function hashPassword(password: string) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const hashHex = await derivePbkdf2Hex(password, salt);
+  return `pbkdf2$${bytesToHex(salt)}$${hashHex}`;
+}
+
+export async function verifyPassword(password: string, storedHash?: string | null) {
+  if (!storedHash) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'pbkdf2') return false;
+  const [, saltHex, expectedHex] = parts;
+  if (!saltHex || !expectedHex || saltHex.length % 2 !== 0) return false;
+  const derivedHex = await derivePbkdf2Hex(password, hexToBytes(saltHex));
+  return timingSafeEqualHex(derivedHex, expectedHex);
+}
+
+export function normalizeUsername(username: string) {
+  return username.trim().toLowerCase();
+}
+
+export async function registerLocalUser(input: { username: string; password: string; name?: string }) {
+  const namespace = await kv();
+  const normalized = normalizeUsername(input.username);
+  const indexKey = `local-user:${normalized}`;
+  const existingId = await namespace.get(indexKey);
+  if (existingId) return { ok: false as const, error: '用户名已被注册，请直接登录或更换用户名。' };
+
+  const now = new Date().toISOString();
+  const id = newId('usr');
+  const password_hash = await hashPassword(input.password);
+  const user: StoredUser = {
+    id,
+    provider: 'local',
+    provider_user_id: normalized,
+    username: normalized,
+    password_hash,
+    name: input.name?.trim() || input.username.trim(),
+    email: null,
+    avatar_url: null,
+    leaderboard_anonymous: false,
+    terms_version: 1,
+    terms_accepted_at: now,
+    created_at: now,
+    updated_at: now
+  };
+  await putJson(`user:${id}`, user);
+  await namespace.put(indexKey, id);
+  return { ok: true as const, user };
+}
+
+export async function authenticateLocalUser(input: { username: string; password: string }) {
+  const namespace = await kv();
+  const normalized = normalizeUsername(input.username);
+  const userId = await namespace.get(`local-user:${normalized}`);
+  if (!userId) return null;
+  const user = await getJson<StoredUser>(`user:${userId}`);
+  if (!user || !(await verifyPassword(input.password, user.password_hash))) return null;
   return user;
 }
 

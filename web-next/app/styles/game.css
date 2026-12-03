@@ -1054,6 +1054,79 @@ button.hero-auth-button {
   margin: 0;
 }
 
+.local-auth-tabs {
+  background: hsl(0 0% 100% / 0.05);
+  border: 1px solid hsl(0 0% 100% / 0.12);
+  border-radius: 12px;
+  display: grid;
+  gap: 0.35rem;
+  grid-template-columns: 1fr 1fr;
+  padding: 0.3rem;
+}
+
+.local-auth-tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  color: hsl(0 0% 88% / 0.72);
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 800;
+  min-height: 2.55rem;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.local-auth-tabs button.active {
+  background: hsl(0 0% 100% / 0.94);
+  color: hsl(240 10% 3.9%);
+}
+
+.local-auth-form {
+  display: grid;
+  gap: 0.95rem;
+}
+
+.local-auth-form label {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.local-auth-form label span {
+  color: hsl(0 0% 92% / 0.85);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.local-auth-form input {
+  background: hsl(0 0% 100% / 0.06);
+  border: 1px solid hsl(0 0% 100% / 0.14);
+  border-radius: 10px;
+  color: var(--foreground);
+  font-size: 0.96rem;
+  min-height: 2.9rem;
+  padding: 0 0.9rem;
+}
+
+.local-auth-form input:focus {
+  border-color: hsl(0 0% 100% / 0.42);
+  outline: none;
+}
+
+.local-auth-form .hero-auth-button {
+  background: hsl(0 0% 100% / 0.96);
+  color: hsl(240 10% 3.9%);
+  margin-top: 0.2rem;
+  min-height: 3.1rem;
+  width: 100%;
+}
+
+.local-auth-footer {
+  border-top: 1px solid hsl(0 0% 100% / 0.1);
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.95rem;
+}
+
 .provider-loading,
 .provider-empty {
   border: 1px dashed hsl(0 0% 100% / 0.14);

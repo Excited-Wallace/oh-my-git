@@ -7,7 +7,7 @@ export default function HomePage() {
       <div className="darkveil-layer"><DarkVeil hueShift={0} noiseIntensity={0} scanlineIntensity={0} speed={0.5} scanlineFrequency={0} warpAmount={0} resolutionScale={1} /></div>
       <header className="hero-nav">
         <Link href="/" className="hero-logo"><span>&gt;_</span><b>ohmygit</b></Link>
-        <nav><a href="#features">Features</a><a href="#roadmap">Roadmap</a><a href="#docs">Docs</a><a href="#about">About</a><Link className="hero-signin" href="/play">开始学习</Link></nav>
+        <nav><a href="#features">Features</a><Link href="/play">直接试玩</Link><Link href="/admin">管理后台</Link><Link className="hero-signin" href="/login">登录 / 注册</Link></nav>
       </header>
       <section className="hero-layout">
         <div className="hero-copy hero-intro-panel">
@@ -19,8 +19,8 @@ export default function HomePage() {
             <article><b>02</b><span>冲突与历史</span><small>conflict / stash / tag / cherry-pick</small></article>
             <article><b>03</b><span>发布与侦测</span><small>release / rebase / bisect / objects</small></article>
           </div>
-          <div className="hero-cta-row"><Link href="/play" className="hero-secondary-button primary">开始学习</Link><a href="#features" className="hero-secondary-button">了解玩法</a></div>
-          <div className="hero-note">无需登录，打开即可练习；学习进度自动保存在当前浏览器。</div>
+          <div className="hero-cta-row"><Link href="/login" className="hero-secondary-button primary">登录 / 注册保存进度</Link><Link href="/play" className="hero-secondary-button">免登录试玩</Link></div>
+          <div className="hero-note">本地账号注册后，一人对应一份独立进度并自动保存到 Cloudflare 云端。</div>
         </div>
         <div className="hero-terminal-card" aria-hidden="true">
           <div className="hero-window-dots"><i /><i /><i /></div>

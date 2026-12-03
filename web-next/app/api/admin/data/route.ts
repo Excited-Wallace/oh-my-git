@@ -85,6 +85,15 @@ export async function DELETE(request: Request) {
   const collection = collectionFromRequest(request);
   const key = url.searchParams.get('key') || '';
   if (!key) return Response.json({ error: 'Missing key.' }, { status: 400 });
-  await (await kv()).delete(toStorageKey(collection, key));
+  const storageKey = toStorageKey(collection, key);
+  const namespace = await kv();
+  if (collection === 'users') {
+    const existing = await getJson<{ username?: string | null; provider?: string; provider_user_id?: string }>(storageKey);
+    if (existing?.provider === 'local') {
+      const uname = existing.username || existing.provider_user_id;
+      if (uname) await namespace.delete(`local-user:${uname}`);
+    }
+  }
+  await namespace.delete(storageKey);
   return Response.json({ ok: true });
 }
